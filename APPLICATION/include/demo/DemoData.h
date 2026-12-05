@@ -131,6 +131,12 @@ struct DemoPlayer {
     std::vector<TimedInt> phone_open;
     std::vector<TimedInt> phone_call;
     std::vector<TimedFloat> flashed; // FLASHED deadline converted from server CurTime to demo time
+    std::vector<TimedInt> teamspeak;    // TeamSpeak NWBool
+    std::vector<TimedFloat> nlr_time;   // NLRTime: a CurTime() deadline, same shape as `flashed`
+    std::vector<TimedInt> robber;       // robber NWBool
+    std::vector<TimedInt> warrant;      // warrant NWBool (PLAYER:IsWarranted)
+    std::vector<TimedInt> bolo;         // bolo NWBool (PLAYER:HasBolo)
+    std::vector<TimedInt> warranted_properties_count;  // PLAYER:HasSearchWarrant is this > 0
     std::vector<EmoteKey> emotes;      // ph_playanim / ph_stopanim broadcasts, in time order
     std::vector<ActiveWeaponKey> active_weapon;
     std::vector<float> shots;           // muzzle-flash parity changes of the active weapon
@@ -143,6 +149,8 @@ const PlayerInfoKey* player_info_at(const DemoPlayer& player, float time);
 bool player_incapacitated(const DemoPlayer& player, float time);
 const TimedInt* player_attack_at(const DemoPlayer& player, float time);
 const TimedInt* player_reload_at(const DemoPlayer& player, float time);
+// Seconds remaining under NLR at `time` (0 or negative when not under NLR / expired).
+float nlr_remaining_at(const DemoPlayer& player, float time);
 
 struct PropKey {
     float time = 0.0f;

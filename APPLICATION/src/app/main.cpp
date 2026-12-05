@@ -6967,8 +6967,7 @@ public:
                 gmod::demo::job_color_at(outfit_->registry, player, time_, rgb);
                 tag.color = RGB(rgb[0], rgb[1], rgb[2]);
             }
-            tag.status = condition_status(player);
-            if (tag.status.empty()) tag.status = weapon_status(player);
+            tag.status = player_status_text(player);
             if (tag.status.empty() && options.car_speed) {
                 if (const auto speed = vehicle_speed(static_cast<std::size_t>(candidate.player))) {
                     tag.status = std::to_wstring(display_speed(*speed)) + L' ' + speed_unit();
@@ -6982,7 +6981,8 @@ public:
 
 private:
     // Firearm state shown under the name: the gun base's networked IronSights, Passive and
-    // Reloading. Sniper-base rifles aim through their scope.
+    // Reloading. Sniper-base rifles aim through their scope. Plain ironsight aiming (non-sniper)
+    // is intentionally not reported here.
     std::wstring weapon_status(const gmod::demo::DemoPlayer& player) const {
         const auto held = gmod::demo::held_weapon_at(demo_, player, time_);
         if (held.handle < 0) return {};
@@ -6990,8 +6990,8 @@ private:
         if (!info || !info->gun) return {};
         const auto flags = gmod::demo::weapon_flags_at(demo_, held.handle, time_);
         if (flags.reloading) return L"RELOADING";
-        if (flags.aiming && !flags.passive) {
-            return info->base == "perpheads_sniper_base" ? L"SCOPED IN" : L"AIMING DOWN SIGHTS";
+        if (flags.aiming && !flags.passive && info->base == "perpheads_sniper_base") {
+            return L"SCOPED IN";
         }
         return {};
     }
@@ -8610,20 +8610,40 @@ private:
     }
 
     // A condition shown under the name: restrained or surrendering.
-    std::wstring condition_status(const gmod::demo::DemoPlayer& player) const {
+    // Every applicable status at once, joined like the live ESP's comma-separated line
+    std::wstring player_status_text(const gmod::demo::DemoPlayer& player) const {
+        std::vector<std::wstring> parts;
         switch (gmod::demo::timed_int_at(player.restrained, time_, 0)) {
-        case 1: return L"HANDCUFFED";
-        case 2: return L"ZIP-TIED";
+        case 1: parts.push_back(L"HANDCUFFED"); break;
+        case 2: parts.push_back(L"ZIP-TIED"); break;
         default: break;
+        }
+        if (gmod::demo::timed_int_at(player.teamspeak, time_, 0) != 0) parts.push_back(L"ON TEAMSPEAK");
+        if (gmod::demo::timed_int_at(player.phone_call, time_, 0) != 0) parts.push_back(L"ON PHONE");
+        if (gmod::demo::timed_int_at(player.robber, time_, 0) != 0) parts.push_back(L"ROBBER");
+        if (gmod::demo::timed_int_at(player.warrant, time_, 0) != 0) parts.push_back(L"WARRANTED");
+        if (gmod::demo::timed_int_at(player.bolo, time_, 0) != 0) parts.push_back(L"BOLO");
+        if (gmod::demo::timed_int_at(player.warranted_properties_count, time_, 0) > 0) {
+            parts.push_back(L"SEARCH WARRANT");
+        }
+        if (const float nlr = gmod::demo::nlr_remaining_at(player, time_); nlr > 0.0f) {
+            const int seconds = static_cast<int>(nlr);
+            wchar_t text[32];
+            swprintf_s(text, L"NLR: %d:%02d", seconds / 60, seconds % 60);
+            parts.push_back(text);
         }
         float elapsed = 0.0f;
         bool loop = false;
         int sequence = -1;
         if (current_act(player, sequence, elapsed, loop)
             && animator_->sequence_name(sequence) == "ph_act_surrender") {
-            return L"SURRENDERING";
+            parts.push_back(L"SURRENDERING");
         }
-        return {};
+        if (const auto weapon = weapon_status(player); !weapon.empty()) parts.push_back(weapon);
+        if (parts.empty()) return {};
+        std::wstring joined = parts.front();
+        for (std::size_t i = 1; i < parts.size(); ++i) joined += L", " + parts[i];
+        return joined;
     }
 
     // Script facts of a weapon class (by its first-person model), null when unknown.
